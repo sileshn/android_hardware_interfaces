@@ -16,6 +16,8 @@
 
 #include <libradiocompat/RadioVoice.h>
 
+#include <android-base/properties.h>
+
 #include "commonStructs.h"
 #include "debug.h"
 #include "structs.h"
@@ -29,6 +31,15 @@ namespace android::hardware::radio::compat {
 using ::ndk::ScopedAStatus;
 namespace aidl = ::aidl::android::hardware::radio::voice;
 constexpr auto ok = &ScopedAStatus::ok;
+
+namespace {
+constexpr char kVoNrEnabledProp[] = "persist.vendor.radio.vonr_enabled";
+
+::aidl::android::hardware::radio::RadioResponseInfo noError(int32_t serial) {
+    return {::aidl::android::hardware::radio::RadioResponseType::SOLICITED, serial,
+            ::aidl::android::hardware::radio::RadioError::NONE};
+}
+}  // namespace
 
 std::shared_ptr<aidl::IRadioVoiceResponse> RadioVoice::respond() {
     return mCallbackManager->response().voiceCb();
@@ -172,7 +183,8 @@ ScopedAStatus RadioVoice::hangupWaitingOrBackground(int32_t serial) {
 
 ScopedAStatus RadioVoice::isVoNrEnabled(int32_t serial) {
     LOG_CALL << serial;
-    respond()->isVoNrEnabledResponse(notSupported(serial), false);
+    bool enabled = ::android::base::GetBoolProperty(kVoNrEnabledProp, true);
+    respond()->isVoNrEnabledResponse(noError(serial), enabled);
     return ok();
 }
 
@@ -263,10 +275,10 @@ ScopedAStatus RadioVoice::setTtyMode(int32_t serial, aidl::TtyMode mode) {
     return ok();
 }
 
-ndk::ScopedAStatus RadioVoice::setVoNrEnabled(int32_t serial, [[maybe_unused]] bool enable) {
+ndk::ScopedAStatus RadioVoice::setVoNrEnabled(int32_t serial, bool enable) {
     LOG_CALL << serial;
-    // Note: a workaround for older HALs could also be setting persist.radio.is_vonr_enabled_
-    respond()->setVoNrEnabledResponse(notSupported(serial));
+    ::android::base::SetProperty(kVoNrEnabledProp, enable ? "true" : "false");
+    respond()->setVoNrEnabledResponse(noError(serial));
     return ok();
 }
 
